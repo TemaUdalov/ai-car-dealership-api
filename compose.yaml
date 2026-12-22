@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17
+    image: pgvector/pgvector:pg17
     container_name: dealership_db
     ports:
       - "127.0.0.1:${POSTGRES_PORT}:5432"

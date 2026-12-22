@@ -11,6 +11,12 @@ class Settings(BaseSettings):
     postgres_port: int
     postgres_host: str = "127.0.0.1"
 
+    gemini_api_key: SecretStr
+    openrouter_api_key: SecretStr
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_model: str = "openrouter/free"
+    gemini_embedding_model: str
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore"

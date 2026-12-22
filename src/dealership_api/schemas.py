@@ -270,3 +270,26 @@ class UserActiveUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+
+class AIQuestion(BaseModel):
+    question: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=2000
+        )
+    ]
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class AISource(BaseModel):
+    source: str
+    chunk_index: int
+
+
+class AIResponse(BaseModel):
+    answer: str
+    retrieved_sources: list[AISource]
+

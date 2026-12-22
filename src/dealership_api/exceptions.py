@@ -72,3 +72,7 @@ class PermissionDeniedError(Exception):
 
 class SelfModificationError(Exception):
     pass
+
+
+class AIResponseError(Exception):
+    pass

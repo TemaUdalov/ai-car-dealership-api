@@ -7,6 +7,7 @@ from dealership_api.routers.cars import router as cars_router
 from dealership_api.routers.expenses import router as expenses_router
 from dealership_api.routers.auth import router as auth_router
 from dealership_api.routers.users import router as users_router
+from dealership_api.routers.ai import router as ai_router
 
 
 app = FastAPI(
@@ -20,7 +21,7 @@ app.include_router(cars_router)
 app.include_router(expenses_router)
 app.include_router(auth_router)
 app.include_router(users_router)
-
+app.include_router(ai_router)
 
 for exc_class in EXCEPTION_STATUS_CODES:
     app.add_exception_handler(exc_class, business_exception_handler)

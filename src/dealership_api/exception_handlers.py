@@ -5,7 +5,7 @@ from dealership_api.exceptions import CarNotFoundError, CarPurchaseNotAllowedErr
     CarNotEditableError, CarNotDeletableError, InvalidCarUpdateError, InvalidCarStatusTransitionError, \
     ListingPriceNotAllowedError, ListingPriceOverflowError, ListingPriceNotSetError, SalePriceNotAllowedError, \
     ExpenseNotAllowedError, PreparationCostOverflowError, UserNotFoundError, UsernameAlreadyExistsError, \
-    InvalidCredentialsError, InvalidAccessTokenError, PermissionDeniedError, SelfModificationError
+    InvalidCredentialsError, InvalidAccessTokenError, PermissionDeniedError, SelfModificationError, AIResponseError
 
 EXCEPTION_STATUS_CODES: dict[type[Exception], int] = {
     CarNotFoundError: 404,
@@ -26,7 +26,8 @@ EXCEPTION_STATUS_CODES: dict[type[Exception], int] = {
     InvalidCredentialsError: 401,
     InvalidAccessTokenError: 401,
     PermissionDeniedError: 403,
-    SelfModificationError: 409
+    SelfModificationError: 409,
+    AIResponseError: 502
 }
 
 

@@ -1,5 +1,7 @@
 from collections.abc import AsyncIterator, Callable
 from typing import Annotated
+from google import genai
+from openai import AsyncOpenAI
 
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -19,6 +21,10 @@ from dealership_api.services.cars import CarService
 from dealership_api.services.expenses import ExpenseService
 from dealership_api.models import User
 from dealership_api.services.users import UserService
+from dealership_api.config import settings
+from dealership_api.repositories.knowledge import KnowledgeRepository
+from dealership_api.services.embeddings import EmbeddingService
+from dealership_api.services.rag import RAGService
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
@@ -110,3 +116,39 @@ async def get_user_service(session: SessionDep) -> UserService:
     return service
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
+
+async def get_rag_service(
+        session: SessionDep
+) -> AsyncIterator[RAGService]:
+
+    async with genai.Client(
+        api_key=settings.gemini_api_key.get_secret_value()
+    ).aio as embedding_client:
+
+        async with AsyncOpenAI(
+            api_key=settings.openrouter_api_key.get_secret_value(),
+            base_url=settings.openrouter_base_url
+        ) as llm_client:
+
+            repository = KnowledgeRepository(session)
+
+            embedding_service = EmbeddingService(
+                client=embedding_client,
+                model=settings.gemini_embedding_model
+            )
+
+            service = RAGService(
+                repository=repository,
+                embedding_service=embedding_service,
+                llm_client=llm_client,
+                llm_model=settings.openrouter_model
+            )
+
+            yield service
+
+
+RAGServiceDep = Annotated[
+    RAGService,
+    Depends(get_rag_service)
+]

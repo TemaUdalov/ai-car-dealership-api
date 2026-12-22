@@ -1,9 +1,10 @@
 from datetime import datetime
 from decimal import Decimal
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from sqlalchemy import Integer, String, Enum, Numeric, DateTime, func, CheckConstraint, Index, text, ForeignKey, \
-    ForeignKeyConstraint, Boolean, true
+    ForeignKeyConstraint, Boolean, true, Text, UniqueConstraint
 
 from dealership_api.enums import CarStatus, CarCondition, ExpenseCategory, UserRole
 
@@ -178,3 +179,27 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, server_default=true(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "knowledge_chunks"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source",
+            "chunk_index",
+            name="uq_knowledge_chunks_source_index"
+        ),
+        CheckConstraint(
+            "chunk_index >= 0",
+            name="ck_knowledge_chunks_index"
+        )
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source: Mapped[str] = mapped_column(String(255), nullable=False)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding_model: Mapped[str] = mapped_column(String(255), nullable=False)
+    embedding: Mapped[str] = mapped_column(VECTOR(2048), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
