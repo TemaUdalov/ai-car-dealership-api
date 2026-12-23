@@ -1,11 +1,15 @@
-from typing import Sequence
+from typing import Sequence, Literal
 from openai import AsyncOpenAI
+from langgraph.graph import StateGraph, START, END
+from langchain_openai import ChatOpenAI
+from langchain_core.messages import SystemMessage, HumanMessage
 
 from dealership_api.models import KnowledgeChunk
 from dealership_api.repositories.knowledge import KnowledgeRepository
 from dealership_api.services.embeddings import EmbeddingService
 from dealership_api.schemas import AIResponse, AISource
 from dealership_api.exceptions import AIResponseError
+from dealership_api.rag.state import RAGState
 
 
 SYSTEM_PROMPT = """
@@ -28,12 +32,13 @@ class RAGService:
     def __init__(self,
                  embedding_service: EmbeddingService,
                  repository: KnowledgeRepository,
-                 llm_client: AsyncOpenAI,
-                 llm_model: str) -> None:
+                 llm: ChatOpenAI,
+                 ) -> None:
         self.repository = repository
         self.embedding_service = embedding_service
-        self.llm_client = llm_client
-        self.llm_model = llm_model
+        self.llm = llm
+
+        self.graph = self._build_graph()
 
     async def retrieve(self,
                        question: str,
@@ -58,42 +63,15 @@ class RAGService:
             for chunk in chunks
         )
 
-
     async def ask(self, question: str) -> AIResponse:
-        chunks = await self.retrieve(question)
 
-        if not chunks:
-            return AIResponse(
-                answer="В базе знаний недостаточно информации",
-                retrieved_sources=[]
-            )
-
-        context = self._build_context(chunks)
-
-        response = await self.llm_client.chat.completions.create(
-            model=self.llm_model,
-            messages=[
-                {
-                    "role": "system",
-                    "content": SYSTEM_PROMPT
-                },
-                {
-                    "role": "user",
-                    "content": (
-                        f"Контекст:\n{context}\n\n"
-                        f"Вопрос пользователя:\n{question}"
-                    )
-                }
-            ]
+        result = await self.graph.ainvoke(
+            {
+                "question": question
+            }
         )
 
-        if not response.choices:
-            raise AIResponseError("Empty AI response")
-
-        choice = response.choices[0]
-
-        if not choice.message.content or choice.finish_reason != "stop":
-            raise AIResponseError("Incomplete AI response")
+        chunks = result.get("chunks", [])
 
         sources = [
             AISource(
@@ -104,6 +82,84 @@ class RAGService:
         ]
 
         return AIResponse(
-            answer=choice.message.content,
+            answer=result["answer"],
             retrieved_sources=sources
         )
+
+
+    async def _retrieve_node(
+            self,
+            state: RAGState
+    )-> dict[str, list[KnowledgeChunk]]:
+        chunks = await self.retrieve(state["question"])
+        return {"chunks": list(chunks)}
+
+
+    @staticmethod
+    def _fallback_node(state: RAGState) -> dict[str, str]:
+        return {"answer": "В базе знаний недостаточно информации для ответа на ваш вопрос."}
+
+
+    @staticmethod
+    def _route_after_retrieve(
+            state: RAGState
+    ) -> Literal["generate", "fallback"]:
+        if state.get("chunks"):
+            return "generate"
+        return "fallback"
+
+    async def _generate_node(
+            self,
+            state: RAGState
+    ) -> dict[str, str]:
+
+        question = state["question"]
+        chunks = state["chunks"]
+
+        context = self._build_context(chunks)
+
+        messages = [
+            SystemMessage(
+                content=SYSTEM_PROMPT
+            ),
+            HumanMessage(
+                content=(
+                    f"Контекст:\n{context}\n\n"
+                    f"Вопрос пользователя:\n{question}"
+                )
+            )
+        ]
+
+        response = await self.llm.ainvoke(messages)
+
+        answer = response.text
+
+        if not answer.strip():
+            raise AIResponseError("Empty model response")
+
+        if response.response_metadata.get("finish_reason") != "stop":
+            raise AIResponseError("Invalid model response")
+
+        return {
+            "answer": answer
+        }
+
+    def _build_graph(self):
+        workflow = StateGraph(RAGState)
+
+        workflow.add_node("retrieve", self._retrieve_node)
+        workflow.add_node("generate", self._generate_node)
+        workflow.add_node("fallback", self._fallback_node)
+
+        workflow.add_edge(START, "retrieve")
+
+        workflow.add_conditional_edges(
+            "retrieve",
+            self._route_after_retrieve,
+            ["generate", "fallback"]
+        )
+
+        workflow.add_edge("generate", END)
+        workflow.add_edge("fallback", END)
+
+        return workflow.compile()

@@ -2,10 +2,12 @@ from collections.abc import AsyncIterator, Callable
 from typing import Annotated
 from google import genai
 from openai import AsyncOpenAI
+import httpx
 
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
+from langchain_openai import ChatOpenAI
 
 from dealership_api.database import async_session_factory
 from dealership_api.enums import UserRole
@@ -119,33 +121,41 @@ UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 
 
 async def get_rag_service(
-        session: SessionDep
+    session: SessionDep
 ) -> AsyncIterator[RAGService]:
 
     async with genai.Client(
         api_key=settings.gemini_api_key.get_secret_value()
     ).aio as embedding_client:
 
-        async with AsyncOpenAI(
-            api_key=settings.openrouter_api_key.get_secret_value(),
-            base_url=settings.openrouter_base_url
-        ) as llm_client:
+        with httpx.Client(timeout=30.0) as sync_client:
+            async with httpx.AsyncClient(
+                timeout=30.0
+            ) as async_client:
 
-            repository = KnowledgeRepository(session)
+                llm = ChatOpenAI(
+                    model=settings.openrouter_model,
+                    api_key=settings.openrouter_api_key,
+                    base_url=settings.openrouter_base_url,
+                    use_responses_api=False,
+                    http_client=sync_client,
+                    http_async_client=async_client
+                )
 
-            embedding_service = EmbeddingService(
-                client=embedding_client,
-                model=settings.gemini_embedding_model
-            )
+                repository = KnowledgeRepository(session)
 
-            service = RAGService(
-                repository=repository,
-                embedding_service=embedding_service,
-                llm_client=llm_client,
-                llm_model=settings.openrouter_model
-            )
+                embedding_service = EmbeddingService(
+                    client=embedding_client,
+                    model=settings.gemini_embedding_model
+                )
 
-            yield service
+                service = RAGService(
+                    repository=repository,
+                    embedding_service=embedding_service,
+                    llm=llm
+                )
+
+                yield service
 
 
 RAGServiceDep = Annotated[
