@@ -1,4 +1,5 @@
 import json
+from uuid import UUID
 
 from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
@@ -6,6 +7,7 @@ from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langchain_core.messages import HumanMessage
 from langgraph.errors import GraphRecursionError
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
 from pydantic import ValidationError
 
@@ -26,9 +28,16 @@ AGENT_SYSTEM_PROMPT = """
 
 
 class AgentService:
-    def __init__(self, llm: ChatOpenAI, tools: list[BaseTool]) -> None:
+    def __init__(
+            self,
+            llm: ChatOpenAI,
+            tools: list[BaseTool],
+            checkpointer: AsyncPostgresSaver
+    ) -> None:
+
         self.tools = {item.name: item for item in tools}
         self.llm = llm.bind_tools(tools)
+        self.checkpointer = checkpointer
         self.graph = self._build_graph()
 
     def _build_graph(self):
@@ -45,7 +54,9 @@ class AgentService:
         )
         workflow.add_edge("tools", "llm")
 
-        return workflow.compile()
+        return workflow.compile(
+            checkpointer=self.checkpointer
+        )
 
     async def _llm_node(self, state: MessagesState) -> dict:
         response = await self.llm.ainvoke(
@@ -101,12 +112,24 @@ class AgentService:
 
         return {"messages": results}
 
-    async def ask(self, question: str) -> AgentResponse:
+    async def ask(self, question: str, user_id: int, conversation_id: UUID) -> AgentResponse:
+        thread_id = f"{user_id}:{conversation_id}"
+
         try:
             result = await self.graph.ainvoke(
-                {"messages": [HumanMessage(content=question)]},
-                config={"recursion_limit": 12}
+                {
+                    "messages": [
+                        HumanMessage(content=question)
+                    ]
+                },
+                config={
+                    "configurable": {
+                        "thread_id": thread_id
+                    },
+                    "recursion_limit": 12
+                }
             )
+
         except GraphRecursionError as e:
             raise AIResponseError(
                 "Agent exceeded execution limit"
@@ -127,7 +150,10 @@ class AgentService:
         used_tools: list[str] = []
 
         for message in messages:
-            if isinstance(message, ToolMessage):
+            if isinstance(message, HumanMessage):
+                used_tools.clear()
+
+            elif isinstance(message, ToolMessage):
                 if (
                         message.status == "success"
                         and message.name is not None
@@ -136,6 +162,7 @@ class AgentService:
                     used_tools.append(message.name)
 
         return AgentResponse(
+            conversation_id=conversation_id,
             answer=answer,
             used_tools=used_tools
         )

@@ -8,7 +8,9 @@ from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from langchain_openai import ChatOpenAI
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
+from dealership_api.database import get_checkpoint_dsn
 from dealership_api.database import async_session_factory
 from dealership_api.enums import UserRole
 from dealership_api.exceptions import InvalidAccessTokenError, PermissionDeniedError
@@ -168,9 +170,23 @@ RAGServiceDep = Annotated[
 
 
 
+async def get_checkpointer() -> AsyncIterator[AsyncPostgresSaver]:
+    async with AsyncPostgresSaver.from_conn_string(
+        get_checkpoint_dsn()
+    ) as checkpointer:
+        yield checkpointer
+
+CheckPointerDep = Annotated[
+    AsyncPostgresSaver,
+    Depends(get_checkpointer)
+]
+
+
+
 async def get_agent_service(
         rag_service: RAGServiceDep,
-        car_service: CarServiceDep
+        car_service: CarServiceDep,
+        checkpointer: CheckPointerDep
 ) -> AgentService:
 
     tools = [
@@ -180,7 +196,8 @@ async def get_agent_service(
 
     return AgentService(
         llm=rag_service.llm,
-        tools=tools
+        tools=tools,
+        checkpointer=checkpointer
     )
 
 
@@ -188,3 +205,5 @@ AgentServiceDep = Annotated[
     AgentService,
     Depends(get_agent_service)
 ]
+
+

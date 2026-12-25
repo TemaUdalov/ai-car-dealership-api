@@ -1,6 +1,7 @@
 from decimal import Decimal
 from datetime import datetime
 from typing import Literal, Self, TypeVar, Generic, Annotated
+from uuid import UUID
 
 from pydantic import BaseModel, Field, ConfigDict, model_validator, SecretStr, StringConstraints
 
@@ -295,6 +296,12 @@ class AIResponse(BaseModel):
 
 
 class AgentResponse(BaseModel):
+    conversation_id: UUID
     answer: str
     used_tools: list[str]
+
+
+class AgentQuestion(AIQuestion):
+    conversation_id: UUID | None = None
+
 
