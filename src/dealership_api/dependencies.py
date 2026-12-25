@@ -27,6 +27,9 @@ from dealership_api.config import settings
 from dealership_api.repositories.knowledge import KnowledgeRepository
 from dealership_api.services.embeddings import EmbeddingService
 from dealership_api.services.rag import RAGService
+from dealership_api.ai_tools.cars import create_search_cars_tool
+from dealership_api.ai_tools.knowledge import create_search_knowledge_tool
+from dealership_api.services.agent import AgentService
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
@@ -161,4 +164,27 @@ async def get_rag_service(
 RAGServiceDep = Annotated[
     RAGService,
     Depends(get_rag_service)
+]
+
+
+
+async def get_agent_service(
+        rag_service: RAGServiceDep,
+        car_service: CarServiceDep
+) -> AgentService:
+
+    tools = [
+        create_search_cars_tool(car_service),
+        create_search_knowledge_tool(rag_service)
+    ]
+
+    return AgentService(
+        llm=rag_service.llm,
+        tools=tools
+    )
+
+
+AgentServiceDep = Annotated[
+    AgentService,
+    Depends(get_agent_service)
 ]

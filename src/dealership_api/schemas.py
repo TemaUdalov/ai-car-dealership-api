@@ -293,3 +293,8 @@ class AIResponse(BaseModel):
     answer: str
     retrieved_sources: list[AISource]
 
+
+class AgentResponse(BaseModel):
+    answer: str
+    used_tools: list[str]
+

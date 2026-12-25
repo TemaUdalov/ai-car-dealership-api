@@ -1,5 +1,8 @@
 from fastapi import APIRouter, Depends
 
+from dealership_api.dependencies import AgentServiceDep
+from dealership_api.schemas import AgentResponse
+
 from dealership_api.dependencies import (
     RAGServiceDep,
     get_current_user
@@ -20,4 +23,12 @@ async def ask_ai(
         question: AIQuestion
 ) -> AIResponse:
 
+    return await service.ask(question.question)
+
+
+@router.post("/agent/ask", response_model=AgentResponse)
+async def ask_agent(
+        service: AgentServiceDep,
+        question: AIQuestion
+) -> AgentResponse:
     return await service.ask(question.question)
