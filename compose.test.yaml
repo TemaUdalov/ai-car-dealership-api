@@ -1,0 +1,19 @@
+services:
+  test-db:
+    image: pgvector/pgvector:pg17
+    ports:
+      - "127.0.0.1:5434:5432"
+    environment:
+      POSTGRES_USER: dealership_test
+      POSTGRES_PASSWORD: test_password
+      POSTGRES_DB: dealership_test
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dealership_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+    volumes:
+      - test_pgdata:/var/lib/postgresql/data
+
+volumes:
+  test_pgdata:
