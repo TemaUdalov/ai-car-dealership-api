@@ -18,6 +18,14 @@ router = APIRouter(
 )
 
 
+@router.post("/ask", response_model=AIResponse)
+async def ask_ai(
+        service: RAGServiceDep,
+        question: AIQuestion
+) -> AIResponse:
+    return await service.ask(question.question)
+
+
 @router.post(
     "/agent/ask",
     response_model=AgentResponse
@@ -35,11 +43,3 @@ async def ask_agent(
         user_id=current_user.id,
         conversation_id=conversation_id
     )
-
-
-@router.post("/agent/ask", response_model=AgentResponse)
-async def ask_agent(
-        service: AgentServiceDep,
-        question: AIQuestion
-) -> AgentResponse:
-    return await service.ask(question.question)
